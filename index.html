@@ -1,0 +1,76 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PG Prep">
+<title>PG Prep</title>
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#14232e;--line:#cfdae2;--acc:#0b6e75;--ok:#d5f0df;--no:#f8dada}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a22;--card:#182833;--ink:#e6eef3;--line:#31475a;--acc:#4fc3c9;--ok:#1d4a30;--no:#57262a;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.5 -apple-system,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:760px;margin:auto;padding:16px}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-height:48px}
+.on{border-color:var(--acc);border-width:3px}
+.opt{display:block;width:100%;text-align:left;margin:8px 0}
+.ok{background:var(--ok)}.no{background:var(--no)}
+#clock{font-size:56px;font-variant-numeric:tabular-nums}
+</style></head><body><main>
+<nav><button data-v="practice">Practice</button><button data-v="exam">Exam</button><button data-v="wrong">Wrong</button><button data-v="saved">Bookmarks</button><button data-v="due">Revise due</button><button data-v="stats">Progress</button><button data-v="timer">Timer</button><button data-v="data">Backup</button></nav>
+<div id="view"></div></main>
+<script>
+const SAMPLE=[
+{s:"Medicine",q:"Which antibody is most specific for rheumatoid arthritis?",o:["Rheumatoid factor","Anti-CCP","ANA","Anti-dsDNA"],a:1,e:"Anti-CCP is far more specific than rheumatoid factor."},
+{s:"Surgery",q:"Most common cause of small bowel obstruction in adults?",o:["Hernia","Tumour","Adhesions","Volvulus"],a:2,e:"Postoperative adhesions are the commonest cause."},
+{s:"Pharmacology",q:"Antidote for paracetamol poisoning?",o:["Naloxone","N-acetylcysteine","Atropine","Flumazenil"],a:1,e:"N-acetylcysteine replenishes glutathione."},
+{s:"Physiology",q:"Which cells secrete surfactant?",o:["Type I pneumocytes","Type II pneumocytes","Goblet cells","Macrophages"],a:1,e:"Type II pneumocytes make and store surfactant."}];
+const KEY="pgprep",DAY=864e5,$=id=>document.getElementById(id);
+let D={qs:SAMPLE,p:{},days:{},mins:{}};
+try{D=Object.assign(D,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert("Could not save. Storage may be full.")}};
+const today=(t=Date.now())=>new Date(t).toLocaleDateString("en-CA");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const rec=i=>D.p[D.qs[i].q]||(D.p[D.qs[i].q]={n:0,c:0,box:0,due:0,last:null,star:false});
+let view="practice",sub="All",list=[],k=0,picked=null,ans={},done=false,left=0;
+function go(v){view=v;k=0;picked=null;ans={};done=false;
+ list=D.qs.map((_,i)=>i).filter(i=>{const r=rec(i);return(sub=="All"||D.qs[i].s==sub)&&(v=="wrong"?r.last===false:v=="saved"?r.star:v=="due"?r.n&&r.due<=Date.now():true)});
+ if(v=="exam")left=list.length*63;
+ document.querySelectorAll("nav button").forEach(b=>b.className=b.dataset.v==v?"on":"");draw()}
+function mark(i,c){const r=rec(i),ok=c===D.qs[i].a;r.n++;r.c+=ok;r.last=ok;r.box=ok?Math.min(r.box+1,5):0;r.due=Date.now()+[0,1,3,7,14,30][r.box]*DAY;D.days[today()]=1;save()}
+function streak(){let n=0,t=Date.now();if(!D.days[today(t)])t-=DAY;while(D.days[today(t)]){n++;t-=DAY}return n}
+function draw(){const V=$("view");
+ if(view=="stats"){const S={};D.qs.forEach((q,i)=>{const r=rec(i),x=S[q.s]||(S[q.s]=[0,0]);x[0]+=r.c;x[1]+=r.n});
+  V.innerHTML=`<h2>Progress</h2><p>Streak: ${streak()} day(s). Focus today: ${D.mins[today()]||0} min.</p>`+Object.entries(S).map(([s,[c,n]])=>`<p>${esc(s)}: ${n?Math.round(100*c/n)+"% of "+n+" attempts"+(c/n<.6?" (weak)":""):"not started"}<br><progress value="${c}" max="${n||1}"></progress></p>`).join("");return}
+ if(view=="timer"){V.innerHTML=`<h2>Study timer</h2><div id="clock"></div><button onclick="start(25,1)">Focus 25 min</button> <button onclick="start(5,0)">Break 5 min</button> <button onclick="end=0;tick()">Stop</button>`;tick();return}
+ if(view=="data"){V.innerHTML=`<h2>Backup and questions</h2><p><button onclick="exp()">Export backup</button></p><p>Restore a backup or add questions (.json):<br><input type="file" accept=".json" onchange="imp(this.files[0])"></p>`;return}
+ const subs=["All",...new Set(D.qs.map(q=>q.s))];
+ let h=`<p><select onchange="sub=this.value;go(view)">${subs.map(s=>`<option ${s==sub?"selected":""}>${esc(s)}</option>`).join("")}</select></p>`;
+ if(!list.length){V.innerHTML=h+"<p>No questions here yet. Practise some first, or pick another subject.</p>";return}
+ if(done){let c=0,w=0;list.forEach(i=>{if(i in ans)ans[i]===D.qs[i].a?c++:w++});
+  V.innerHTML=h+`<h2>Score ${4*c-w} / ${4*list.length}</h2><p>${c} right, ${w} wrong, ${list.length-c-w} skipped. Wrong answers are in the Wrong tab.</p>`+list.map(i=>`<p><b>${esc(D.qs[i].q)}</b><br>Answer: ${esc(D.qs[i].o[D.qs[i].a])}. ${esc(D.qs[i].e||"")}</p>`).join("");return}
+ const i=list[k],q=D.qs[i],ex=view=="exam",sel=ex?ans[i]:picked;
+ h+=`<p>${k+1} of ${list.length}${ex?' <b id="left"></b>':""}</p><h3>${esc(q.q)}</h3>`+q.o.map((o,j)=>`<button class="opt ${sel==null?"":ex?(j==sel?"on":""):j==q.a?"ok":j==sel?"no":""}" onclick="pick(${j})">${j+1}. ${esc(o)}</button>`).join("");
+ if(!ex&&picked!=null)h+=`<p>${esc(q.e||"")}</p>`;
+ h+=`<button onclick="move(-1)">Previous</button> <button onclick="move(1)">Next</button> <button onclick="star()">${rec(i).star?"★ Saved":"☆ Bookmark"}</button>`+(ex?' <button onclick="finish()">Finish exam</button>':"");
+ V.innerHTML=h;tick()}
+function pick(j){if(done||!list.length)return;const i=list[k];if(view=="exam")ans[i]=ans[i]===j?undefined:j,ans[i]===undefined&&delete ans[i];else if(picked==null){picked=j;mark(i,j)}draw()}
+function move(d){if(!list.length||done)return;k=Math.max(0,Math.min(list.length-1,k+d));picked=null;draw()}
+function star(){if(!list.length||done)return;const r=rec(list[k]);r.star=!r.star;save();draw()}
+function finish(){if(done)return;done=true;for(const i in ans)mark(+i,ans[i]);draw()}
+let end=0,focus=0,len=0,examEnd=0;
+function start(m,f){end=Date.now()+m*6e4;focus=f;len=m;tick()}
+const fmt=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+function tick(){const s=end?Math.max(0,Math.ceil((end-Date.now())/1000)):0;
+ if(end&&!s){end=0;if(focus){D.mins[today()]=(D.mins[today()]||0)+len;D.days[today()]=1;save()}alert("Time is up")}
+ if($("clock"))$("clock").textContent=fmt(s);
+ if($("left"))$("left").textContent="Time left "+fmt(left)}
+setInterval(()=>{if(view=="exam"&&!done&&list.length&&--left<=0)finish();tick()},1000);
+function exp(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:"application/json"}));a.download="pgprep-backup.json";a.click()}
+async function imp(f){try{const j=JSON.parse(await f.text());const qs=Array.isArray(j)?j:j.qs;
+ if(!qs.every(q=>q.q&&q.s&&Array.isArray(q.o)&&Number.isInteger(q.a)&&q.o[q.a]!==undefined))throw 0;
+ if(Array.isArray(j)){const have=new Set(D.qs.map(q=>q.q));D.qs=D.qs.concat(j.filter(q=>!have.has(q.q)))}else D=Object.assign(D,j);
+ save();alert("Imported. "+D.qs.length+" questions.")}catch(e){alert("That file is not in the right format.")}}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.v));
+addEventListener("keydown",e=>{if(["stats","timer","data"].includes(view))return;if(e.key>="1"&&e.key<="4")pick(e.key-1);if(e.key=="ArrowRight")move(1);if(e.key=="ArrowLeft")move(-1);if(e.key=="b")star()});
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
+go("practice");
+</script></body></html>
